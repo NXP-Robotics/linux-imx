@@ -52,6 +52,19 @@
 		reg = <0x0 0x80000000 0 0x80000000>;
 	};
 
+	/*
+	 * The restricted DMA pool virtio_pool must be memory known to Linux.
+	 * The DRAM banks the boot loader reports start above the Cortex-M7
+	 * region, so describe the pool as memory of its own. The node name
+	 * deliberately does not start with "memory", so that a boot loader
+	 * which rewrites the memory node leaves this one alone; Linux takes
+	 * memory from every node with device_type = "memory".
+	 */
+	m7-shared-ram@88300000 {
+		device_type = "memory";
+		reg = <0x0 0x88300000 0 0x200000>;
+	};
+
 	fan0: pwm-fan {
 		compatible = "pwm-fan";
 		#cooling-cells = <2>;
@@ -111,6 +124,26 @@
 			compatible = "shared-dma-pool";
 			reg = <0 0x88020000 0 0x100000>;
 			no-map;
+		};
+
+		vdev2vring0: vdev2vring0@88120000 {
+			reg = <0 0x88120000 0 0x8000>;
+			no-map;
+		};
+
+		vdev2vring1: vdev2vring1@88128000 {
+			reg = <0 0x88128000 0 0x8000>;
+			no-map;
+		};
+
+		/*
+		 * Bounce buffer pool shared by the virtio devices of the M7
+		 * (vdev1 entropy, vdev2 network). Must not be no-map, and must
+		 * stay inside the 0x88000000 + 0x500000 window the M7 maps.
+		 */
+		virtio_pool: virtio-pool@88300000 {
+			compatible = "restricted-dma-pool";
+			reg = <0 0x88300000 0 0x200000>;
 		};
 
 		ele_reserved: ele-reserved@a4120000 {
@@ -268,12 +301,34 @@
 			  &mu7 1 1
 			  &mu7 3 1>;
 		memory-region = <&vdevbuffer>, <&vdev0vring0>, <&vdev0vring1>,
-				<&vdev1vring0>, <&vdev1vring1>, <&rsc_table>;
+				<&vdev1vring0>, <&vdev1vring1>, <&vdev2vring0>,
+				<&vdev2vring1>, <&rsc_table>;
 		/* cpuid and lmmid must align with SM firmware */
 		fsl,cpu-id = <1>;
 		fsl,lmm-id = <1>;
 		fsl,startup-delay-ms = <50>;
 		status = "okay";
+
+		/*
+		 * vdev index (position among the RSC_VDEV entries of the M7
+		 * resource table) to device: 0 rpmsg, 1 entropy, 2 network.
+		 */
+		virtio {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			/* vdev1: virtio entropy, one vring (vdev1vring0) */
+			vdev@1 {
+				reg = <1>;
+				memory-region = <&virtio_pool>;
+			};
+
+			/* vdev2: virtio network, two vrings (vdev2vring0/1) */
+			vdev@2 {
+				reg = <2>;
+				memory-region = <&virtio_pool>;
+			};
+		};
 	};
 
 	mali_pma: protected-memory-allocator {
