@@ -1010,6 +1010,7 @@ static void imx_rproc_rx_callback(struct mbox_client *cl, void *msg)
 static int imx_rproc_xtr_mbox_init(struct rproc *rproc)
 {
 	struct imx_rproc *priv = rproc->priv;
+	struct mbox_chan *tx_ch, *rx_ch;
 	struct device *dev = priv->dev;
 	struct mbox_client *cl;
 
@@ -1035,17 +1036,20 @@ static int imx_rproc_xtr_mbox_init(struct rproc *rproc)
 	cl->rx_callback = imx_rproc_rx_callback;
 	cl->tx_done = imx_rproc_kick_tx_done;
 
-	priv->tx_ch = mbox_request_channel_byname(cl, "tx");
-	if (IS_ERR(priv->tx_ch))
-		return dev_err_probe(cl->dev, PTR_ERR(priv->tx_ch),
+	tx_ch = mbox_request_channel_byname(cl, "tx");
+	if (IS_ERR(tx_ch))
+		return dev_err_probe(cl->dev, PTR_ERR(tx_ch),
 				     "failed to request tx mailbox channel\n");
 
-	priv->rx_ch = mbox_request_channel_byname(cl, "rx");
-	if (IS_ERR(priv->rx_ch)) {
-		mbox_free_channel(priv->tx_ch);
-		return dev_err_probe(cl->dev, PTR_ERR(priv->rx_ch),
+	rx_ch = mbox_request_channel_byname(cl, "rx");
+	if (IS_ERR(rx_ch)) {
+		mbox_free_channel(tx_ch);
+		return dev_err_probe(cl->dev, PTR_ERR(rx_ch),
 				     "failed to request rx mailbox channel\n");
 	}
+
+	priv->tx_ch = tx_ch;
+	priv->rx_ch = rx_ch;
 
 	return 0;
 }
